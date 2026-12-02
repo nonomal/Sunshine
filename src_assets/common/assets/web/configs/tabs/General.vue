@@ -1,6 +1,13 @@
 <script setup>
 import Checkbox from '../../Checkbox.vue'
 import { ref } from 'vue'
+import {
+  Play,
+  Plus,
+  Shield,
+  Trash2,
+  Undo,
+} from '@lucide/vue'
 
 const props = defineProps({
   platform: String,
@@ -35,8 +42,8 @@ function removeCmd(index) {
         <option value="cs">Čeština (Czech)</option>
         <option value="de">Deutsch (German)</option>
         <option value="en">English</option>
-        <option value="en_GB">English, UK</option>
-        <option value="en_US">English, US</option>
+        <option value="en_GB">English, United Kingdom</option>
+        <option value="en_US">English, United States</option>
         <option value="es">Español (Spanish)</option>
         <option value="fr">Français (French)</option>
         <option value="hu">Magyar (Hungarian)</option>
@@ -82,26 +89,28 @@ function removeCmd(index) {
 
     <!-- Global Prep Commands -->
     <div id="global_prep_cmd" class="mb-3 d-flex flex-column">
-      <label class="form-label">{{ $t('config.global_prep_cmd') }}</label>
+      <div class="form-label">{{ $t('config.global_prep_cmd') }}</div>
       <div class="form-text">{{ $t('config.global_prep_cmd_desc') }}</div>
       <table class="table" v-if="config.global_prep_cmd.length > 0">
         <thead>
         <tr>
-          <th scope="col"><i class="fas fa-play"></i> {{ $t('_common.do_cmd') }}</th>
-          <th scope="col"><i class="fas fa-undo"></i> {{ $t('_common.undo_cmd') }}</th>
+          <th scope="col"><Play :size="16" /> {{ $t('_common.do_cmd') }}</th>
+          <th scope="col"><Undo :size="16" /> {{ $t('_common.undo_cmd') }}</th>
           <th scope="col" v-if="platform === 'windows'">
-            <i class="fas fa-shield-alt"></i> {{ $t('_common.run_as') }}
+            <Shield :size="16" /> {{ $t('_common.run_as') }}
           </th>
           <th scope="col"></th>
         </tr>
         </thead>
         <tbody>
-        <tr v-for="(c, i) in config.global_prep_cmd">
+        <tr v-for="(c, i) in config.global_prep_cmd" :key="i">
           <td>
-            <input type="text" class="form-control monospace" v-model="c.do" />
+            <label :for="`prep-cmd-do-${i}`" class="visually-hidden">{{ $t('_common.do_cmd') }}</label>
+            <input :id="`prep-cmd-do-${i}`" type="text" class="form-control monospace" v-model="c.do" />
           </td>
           <td>
-            <input type="text" class="form-control monospace" v-model="c.undo" />
+            <label :for="`prep-cmd-undo-${i}`" class="visually-hidden">{{ $t('_common.undo_cmd') }}</label>
+            <input :id="`prep-cmd-undo-${i}`" type="text" class="form-control monospace" v-model="c.undo" />
           </td>
           <td v-if="platform === 'windows'" class="align-middle">
             <Checkbox :id="'prep-cmd-admin-' + i"
@@ -112,10 +121,10 @@ function removeCmd(index) {
           </td>
           <td>
             <button class="btn btn-danger" @click="removeCmd(i)">
-              <i class="fas fa-trash"></i>
+              <Trash2 :size="16" />
             </button>
             <button class="btn btn-success" @click="addCmd">
-              <i class="fas fa-plus"></i>
+              <Plus :size="16" />
             </button>
           </td>
         </tr>
@@ -143,7 +152,3 @@ function removeCmd(index) {
     ></Checkbox>
   </div>
 </template>
-
-<style scoped>
-
-</style>
