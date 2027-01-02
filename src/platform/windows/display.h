@@ -904,7 +904,7 @@ namespace platf::dxgi {
   };
 
   /**
-   * @brief Check whether Desktop Duplication can capture an output of an adapter.
+   * @brief Check whether the configured capture backend can use an output of an adapter.
    */
   using output_probe_t = std::function<bool(adapter_t &adapter, output_t &output)>;
 

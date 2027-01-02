@@ -44,6 +44,7 @@ enum _D3DKMT_GPU_PREFERENCE_QUERY_STATE : DWORD {
 using D3DKMT_GPU_PREFERENCE_QUERY_STATE = _D3DKMT_GPU_PREFERENCE_QUERY_STATE;  ///< GPU preference query state reported by D3DKMT.
 
 #include "display.h"
+#include "display_capture_policy.h"
 #include "dxgi_enumeration.h"
 #include "misc.h"
 #include "src/config.h"
@@ -369,15 +370,13 @@ namespace platf::dxgi {
   }
 
   /**
-   * @brief Tests to determine if the Desktop Duplication API can capture the given output.
-   * @details When testing for enumeration only, we avoid resyncing the thread desktop.
+   * @brief Create the D3D11 device used to test whether an adapter can capture.
    * @param adapter The DXGI adapter to use for capture.
-   * @param output The DXGI output to capture.
-   * @param enumeration_only Specifies whether this test is occurring for display enumeration.
+   * @param device Receives the created device.
    *
-   * @return True when Desktop Duplication can capture the requested output.
+   * @return True when the device was created.
    */
-  bool test_dxgi_duplication(adapter_t &adapter, output_t &output, bool enumeration_only) {
+  bool create_probe_device(adapter_t &adapter, device_t &device) {
     std::array<D3D_FEATURE_LEVEL, 7> featureLevels {
       D3D_FEATURE_LEVEL_11_1,
       D3D_FEATURE_LEVEL_11_0,
@@ -388,8 +387,7 @@ namespace platf::dxgi {
       D3D_FEATURE_LEVEL_9_1
     };
 
-    device_t device;
-    auto status = D3D11CreateDevice(
+    const auto status = D3D11CreateDevice(
       adapter.get(),
       D3D_DRIVER_TYPE_UNKNOWN,
       nullptr,
@@ -402,12 +400,25 @@ namespace platf::dxgi {
       nullptr
     );
     if (FAILED(status)) {
-      BOOST_LOG(error) << "Failed to create D3D11 device for DD test [0x"sv << util::hex(status).to_string_view() << ']';
+      BOOST_LOG(error) << "Failed to create D3D11 device for capture test [0x"sv << util::hex(status).to_string_view() << ']';
       return false;
     }
 
+    return true;
+  }
+
+  /**
+   * @brief Tests to determine if the Desktop Duplication API can capture the given output.
+   * @details When testing for enumeration only, we avoid resyncing the thread desktop.
+   * @param device The D3D11 device to use for capture.
+   * @param output The DXGI output to capture.
+   * @param enumeration_only Specifies whether this test is occurring for display enumeration.
+   *
+   * @return True when Desktop Duplication can capture the requested output.
+   */
+  bool test_dxgi_duplication(device_t &device, output_t &output, bool enumeration_only) {
     output1_t output1;
-    status = output->QueryInterface(IID_IDXGIOutput1, (void **) &output1);
+    auto status = output->QueryInterface(IID_IDXGIOutput1, (void **) &output1);
     if (FAILED(status)) {
       BOOST_LOG(error) << "Failed to query IDXGIOutput1 from the output"sv;
       return false;
@@ -440,6 +451,26 @@ namespace platf::dxgi {
 
     BOOST_LOG(error) << "DuplicateOutput() test failed [0x"sv << util::hex(status).to_string_view() << ']';
     return false;
+  }
+
+  /**
+   * @brief Tests to determine if the configured capture backend can use the given output.
+   * @param adapter The DXGI adapter to use for capture.
+   * @param output The DXGI output to capture.
+   * @param attached Whether the output is attached to the desktop.
+   * @param enumeration_only Specifies whether this test is occurring for display enumeration.
+   *
+   * @return True when the output is eligible for capture.
+   */
+  bool test_capture_output(adapter_t &adapter, output_t &output, bool attached, bool enumeration_only) {
+    device_t device;
+    const auto create_device = [&] {
+      return create_probe_device(adapter, device);
+    };
+    const auto duplicate = [&] {
+      return test_dxgi_duplication(device, output, enumeration_only);
+    };
+    return is_capture_output_eligible(attached, config::video.capture, create_device, duplicate);
   }
 
   /**
@@ -519,7 +550,7 @@ namespace platf::dxgi {
             return true;
           }
 
-          if (desc.AttachedToDesktop && test_dxgi_duplication(adapter_tmp, output_tmp, false)) {
+          if (test_capture_output(adapter_tmp, output_tmp, desc.AttachedToDesktop, false)) {
             output = std::move(output_tmp);
 
             offset_x = desc.DesktopCoordinates.left;
@@ -1132,7 +1163,7 @@ namespace platf {
     BOOST_LOG(debug) << "Detecting monitors..."sv;
 
     // We sync the thread desktop once before we start the enumeration process
-    // to ensure test_dxgi_duplication() returns consistent results for all GPUs
+    // to ensure test_capture_output() returns consistent results for all GPUs
     // even if the current desktop changes during our enumeration process.
     // It is critical that we either fully succeed in enumeration or fully fail,
     // otherwise it can lead to the capture code switching monitors unexpectedly.
@@ -1146,7 +1177,8 @@ namespace platf {
     }
 
     return dxgi::enum_display_names(factory.get(), [](dxgi::adapter_t &adapter, dxgi::output_t &output) {
-      return dxgi::test_dxgi_duplication(adapter, output, true);
+      // enum_display_names() only probes outputs attached to the desktop.
+      return dxgi::test_capture_output(adapter, output, true, true);
     },
                                     utf_utils::from_utf8(config::video.adapter_name));
   }
